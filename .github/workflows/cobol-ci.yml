@@ -1,0 +1,276 @@
+# The reusable CI job for cobolverse repos.
+#
+#   jobs:
+#     test:
+#       uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
+#       with:
+#         gnucobol: true
+#         rust: stable
+#         tools: crustsmith
+#         run: |
+#           cargo test --release
+#
+# It checks the repo out (actions/checkout v6, which handles SHA-256 repos),
+# installs the toolchain, runs `run` with bash, and can upload an artifact.
+# Every toolchain choice (which actions, which apt packages, how sibling
+# tools are built) is in this one file, so a change here moves every repo.
+name: cobol-ci
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: "Name shown for the job."
+        type: string
+        default: "build"
+      runs-on:
+        description: "Runner label."
+        type: string
+        default: "ubuntu-latest"
+      container:
+        description: "Container image (e.g. ubuntu:26.04). Empty runs on the runner itself."
+        type: string
+        default: ""
+      gnucobol:
+        description: "Install GnuCOBOL (the version the runner or container image ships)."
+        type: boolean
+        default: false
+      gcobol:
+        description: "'' none, 'distro' for the image's gcobol, or a major version such as '16'."
+        type: string
+        default: ""
+      apt:
+        description: "Extra apt packages, space separated."
+        type: string
+        default: ""
+      rust:
+        description: "Rust toolchain ('stable', ...). Empty keeps the runner's."
+        type: string
+        default: ""
+      rust-targets:
+        type: string
+        default: ""
+      rust-components:
+        type: string
+        default: ""
+      rust-cache:
+        type: boolean
+        default: false
+      python:
+        description: "Python version for setup-python. Empty uses the image's python3."
+        type: string
+        default: ""
+      node:
+        description: "Node version for setup-node. Empty uses the image's node."
+        type: string
+        default: ""
+      tools:
+        description: "Sibling cobolverse repos to clone (default branch, depth 1). name@branch tries that branch first and falls back to the default branch."
+        type: string
+        default: ""
+      tools-build:
+        description: "Which of `tools` to build with cargo build --release (ferrobol with RUSTUP_TOOLCHAIN=stable)."
+        type: string
+        default: ""
+      tools-dir:
+        description: "Where the tools go, relative to the workspace."
+        type: string
+        default: ".."
+      env:
+        description: "KEY=VALUE lines exported before `run`."
+        type: string
+        default: ""
+      run:
+        description: "The build and test script (bash, from the repo root)."
+        type: string
+        required: true
+      continue-on-error:
+        type: boolean
+        default: false
+      timeout-minutes:
+        type: number
+        default: 60
+      artifact-name:
+        description: "Upload `artifact-path` under this name."
+        type: string
+        default: ""
+      artifact-path:
+        type: string
+        default: ""
+      artifact-if:
+        description: "'always', 'success' or 'failure'."
+        type: string
+        default: "always"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ inputs.name }}
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container || null }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    continue-on-error: ${{ inputs.continue-on-error }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Container basics (git, so checkout makes a real clone)
+        if: inputs.container != ''
+        run: |
+          command -v git >/dev/null && exit 0
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null
+
+      - uses: actions/checkout@v6
+
+      - name: Mark the workspace safe for git (containers run as root)
+        if: inputs.container != ''
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: System packages
+        if: inputs.gnucobol || inputs.gcobol != '' || inputs.apt != '' || inputs.tools != ''
+        env:
+          WANT_GNUCOBOL: ${{ inputs.gnucobol }}
+          WANT_GCOBOL: ${{ inputs.gcobol }}
+          WANT_APT: ${{ inputs.apt }}
+          WANT_TOOLS: ${{ inputs.tools }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" != "Linux" ]; then
+            if [ "$WANT_GNUCOBOL" = true ] || [ -n "$WANT_GCOBOL" ] || [ -n "$WANT_APT" ]; then
+              echo "::error::setup-toolchain installs COBOL compilers and apt packages on Linux only (this is $RUNNER_OS)"
+              exit 1
+            fi
+            exit 0
+          fi
+          SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
+          export DEBIAN_FRONTEND=noninteractive
+          pkgs="$WANT_APT"
+          [ -n "$WANT_TOOLS" ] && ! command -v git >/dev/null && pkgs="$pkgs git ca-certificates"
+          case "$WANT_GCOBOL" in
+            "") ;;
+            distro) pkgs="$pkgs gcobol" ;;
+            *) pkgs="$pkgs gcobol-$WANT_GCOBOL"; echo "GCOBOL=gcobol-$WANT_GCOBOL" >> "$GITHUB_ENV" ;;
+          esac
+          [ -z "${pkgs// /}" ] && [ "$WANT_GNUCOBOL" != true ] && exit 0
+          $SUDO apt-get update -qq
+          if [ "$WANT_GNUCOBOL" = true ]; then
+            if apt-cache show gnucobol3 >/dev/null 2>&1; then pkgs="$pkgs gnucobol3"; else pkgs="$pkgs gnucobol"; fi
+          fi
+          # shellcheck disable=SC2086
+          $SUDO apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
+
+      - name: Rust
+        if: inputs.rust != ''
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust }}
+          targets: ${{ inputs.rust-targets }}
+          components: ${{ inputs.rust-components }}
+
+      - name: Rust targets and components (runner's toolchain)
+        if: inputs.rust == '' && (inputs.rust-targets != '' || inputs.rust-components != '')
+        env:
+          TARGETS: ${{ inputs.rust-targets }}
+          COMPONENTS: ${{ inputs.rust-components }}
+        run: |
+          set -euo pipefail
+          for t in ${TARGETS//,/ }; do rustup target add "$t"; done
+          for c in ${COMPONENTS//,/ }; do rustup component add "$c"; done
+
+      - name: Rust cache
+        if: inputs.rust-cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          # every caller's job is called "run" in here, so tell their caches apart by name
+          key: ${{ inputs.name }}
+
+      - name: Python
+        if: inputs.python != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python }}
+
+      - name: Node
+        if: inputs.node != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node }}
+
+      - name: cobolverse tools
+        id: tools
+        env:
+          WANT_TOOLS: ${{ inputs.tools }}
+          BUILD_TOOLS: ${{ inputs.tools-build }}
+          TOOLS_DIR: ${{ inputs.tools-dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$TOOLS_DIR"
+          dir=$(cd "$TOOLS_DIR" && pwd)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          : > "$RUNNER_TEMP/cobolverse-tools.md"
+          for spec in $WANT_TOOLS; do
+            name=${spec%%@*}; ref=""; [ "$spec" != "$name" ] && ref=${spec#*@}
+            url="https://github.com/cobolverse/$name"
+            if [ -d "$dir/$name/.git" ]; then
+              echo "$name is already in $dir; using it as it is"
+            elif [ -n "$ref" ] && git clone -q --depth 1 --branch "$ref" "$url" "$dir/$name" 2>/dev/null; then :
+            else
+              git clone -q --depth 1 "$url" "$dir/$name"
+            fi
+            case " $BUILD_TOOLS " in
+              *" $name "*)
+                # ferrobol's rust-toolchain.toml pins a Windows toolchain; build it with stable
+                if [ "$name" = ferrobol ]; then export RUSTUP_TOOLCHAIN=stable; fi
+                (cd "$dir/$name" && cargo build -q --release)
+                unset RUSTUP_TOOLCHAIN ;;
+            esac
+            echo "| $name | \`$(git -C "$dir/$name" rev-parse --short HEAD)\` $(git -C "$dir/$name" rev-parse --abbrev-ref HEAD) |" >> "$RUNNER_TEMP/cobolverse-tools.md"
+          done
+
+      - name: Toolchain summary
+        run: |
+          v() { command -v "$1" >/dev/null 2>&1 && "$@" 2>&1 | head -1 || true; }
+          {
+            echo "### Toolchain ($RUNNER_OS${ImageOS:+, $ImageOS})"
+            echo "| tool | version |"
+            echo "|---|---|"
+            for row in "GnuCOBOL|cobc --version" "gcobol|${GCOBOL:-gcobol} --version" "rustc|rustc --version" \
+                       "cargo|cargo --version" "python3|python3 --version" "node|node --version"; do
+              out=$(v ${row#*|})
+              [ -n "$out" ] && echo "| ${row%%|*} | $out |"
+            done
+            [ -f /etc/os-release ] && echo "| OS | $(. /etc/os-release; echo "$PRETTY_NAME") |"
+            cat "$RUNNER_TEMP/cobolverse-tools.md" 2>/dev/null || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Environment
+        if: inputs.env != ''
+        env:
+          LINES_IN: ${{ inputs.env }}
+        run: |
+          while IFS= read -r line; do
+            [ -z "${line// /}" ] && continue
+            case "$line" in *=*) printf '%s\n' "$line" >> "$GITHUB_ENV" ;; *) echo "::error::env line without '=': $line"; exit 1 ;; esac
+          done <<< "$LINES_IN"
+
+      - name: Build and test
+        env:
+          SCRIPT: ${{ inputs.run }}
+        run: |
+          printf '%s\n' "$SCRIPT" > "$RUNNER_TEMP/cobol-ci-run.sh"
+          bash -eo pipefail "$RUNNER_TEMP/cobol-ci-run.sh"
+
+      - name: Artifact
+        if: >-
+          inputs.artifact-name != '' && (
+          (inputs.artifact-if == 'always' && always()) ||
+          (inputs.artifact-if == 'failure' && failure()) ||
+          (inputs.artifact-if == 'success' && success()))
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ inputs.artifact-path }}
+          if-no-files-found: ignore

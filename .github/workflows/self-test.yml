@@ -1,0 +1,63 @@
+# Runs cobol-ci.yml the ways the cobolverse repos use it.
+name: self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gnucobol-rust-tools:
+    uses: ./.github/workflows/cobol-ci.yml
+    with:
+      name: GnuCOBOL + Rust + crustsmith (ubuntu-24.04)
+      runs-on: ubuntu-24.04
+      gnucobol: true
+      rust: stable
+      tools: crustsmith cobol2rust@no-such-branch
+      tools-build: crustsmith
+      env: |
+        HELLO=world
+      run: |
+        test "$HELLO" = world
+        ../crustsmith/target/release/crustsmith --seed 1 > /tmp/p.cbl
+        cobc -x -o /tmp/p /tmp/p.cbl
+        /tmp/p > /dev/null
+        test -f ../cobol2rust/cobol2rust.py
+        mkdir -p out && echo ok > out/ok.txt
+      artifact-name: self-test-artifact
+      artifact-path: out/
+
+  container-both-compilers:
+    uses: ./.github/workflows/cobol-ci.yml
+    with:
+      name: GnuCOBOL + gcobol 16 (ubuntu:26.04 container)
+      container: ubuntu:26.04
+      gnucobol: true
+      gcobol: "16"
+      apt: gcc libc6-dev
+      run: |
+        printf '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY "HELLO".\n           STOP RUN.\n' > hello.cbl
+        cobc -x -o hello-gnucobol hello.cbl && ./hello-gnucobol
+        "$GCOBOL" -o hello-gcobol hello.cbl && ./hello-gcobol
+        git rev-parse HEAD
+
+  distro-gcobol:
+    uses: ./.github/workflows/cobol-ci.yml
+    with:
+      name: distro gcobol (ubuntu-latest)
+      gnucobol: true
+      gcobol: distro
+      run: gcobol --version | head -1
+
+  windows-python:
+    uses: ./.github/workflows/cobol-ci.yml
+    with:
+      name: Python only (windows-latest)
+      runs-on: windows-latest
+      python: "3.12"
+      run: python --version
