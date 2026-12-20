@@ -183,6 +183,9 @@ jobs:
       - name: Rust cache
         if: inputs.rust-cache
         uses: Swatinem/rust-cache@v2
+        with:
+          # every caller's job is called "run" in here, so tell their caches apart by name
+          key: ${{ inputs.name }}
 
       - name: Python
         if: inputs.python != ''
