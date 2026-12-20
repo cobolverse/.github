@@ -1,3 +1,38 @@
 # cobolverse/.github
 
 Organisation-wide files for [cobolverse](https://github.com/cobolverse). `profile/README.md` is the page at github.com/cobolverse.
+
+## Shared CI
+
+`.github/workflows/cobol-ci.yml` is one reusable job that every cobolverse repo can call, so toolchains stay in step. It checks the repo out, installs what you ask for, runs your script, and writes the versions it installed to the job summary.
+
+```yaml
+jobs:
+  test:
+    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
+    with:
+      gnucobol: true          # GnuCOBOL from the runner or container image
+      gcobol: "16"            # gcobol-16 ($GCOBOL is set); "distro" for the image's gcobol
+      rust: stable            # dtolnay/rust-toolchain; empty keeps the runner's Rust
+      python: "3.12"          # actions/setup-python; empty uses python3
+      tools: crustsmith cobol2rust   # sibling repos, cloned into ..; crustsmith and ferrobol are built
+      run: |
+        cargo test --release
+```
+
+| input | what it does |
+|---|---|
+| `runs-on` | runner label, default `ubuntu-latest` |
+| `container` | run inside an image such as `ubuntu:26.04` (GnuCOBOL 3.2 and gcobol 16 live there) |
+| `gnucobol` | install `gnucobol3` (or `gnucobol` where that is all there is) |
+| `gcobol` | `""`, `distro` or a major version |
+| `apt` | extra apt packages |
+| `rust`, `rust-targets`, `rust-components`, `rust-cache` | Rust toolchain, targets, components, Swatinem cache |
+| `python`, `node` | versions for setup-python and setup-node |
+| `tools`, `tools-dir` | sibling cobolverse repos to fetch; `name@branch` falls back to the default branch |
+| `env` | `KEY=VALUE` lines exported before `run` |
+| `run` | the bash script (with `-e -o pipefail`) |
+| `artifact-name`, `artifact-path`, `artifact-if` | upload an artifact (`always`, `success`, `failure`) |
+| `name`, `continue-on-error`, `timeout-minutes` | job settings |
+
+The GnuCOBOL and gcobol versions come from the image: as of December 2026, Ubuntu 24.04 ships GnuCOBOL 3.1, and Ubuntu 26.04 and 26.10 ship GnuCOBOL 3.2 and gcobol 16. `self-test.yml` runs this workflow the ways the repos use it.
