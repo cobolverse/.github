@@ -234,7 +234,7 @@ jobs:
             done
             [ -f /etc/os-release ] && echo "| OS | $(. /etc/os-release; echo "$PRETTY_NAME") |"
             cat "$RUNNER_TEMP/cobolverse-tools.md" 2>/dev/null || true
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Environment
         if: inputs.env != ''

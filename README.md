@@ -35,4 +35,4 @@ jobs:
 | `artifact-name`, `artifact-path`, `artifact-if` | upload an artifact (`always`, `success`, `failure`) |
 | `name`, `continue-on-error`, `timeout-minutes` | job settings |
 
-The GnuCOBOL and gcobol versions come from the image: as of December 2026, Ubuntu 24.04 ships GnuCOBOL 3.1, and Ubuntu 26.04 and 26.10 ship GnuCOBOL 3.2 and gcobol 16. `self-test.yml` runs this workflow the ways the repos use it.
+The GnuCOBOL and gcobol versions come from the image. As of December 2026, `ubuntu-latest` is Ubuntu 26.04 (GnuCOBOL 3.2, distro gcobol 15.2, `gcobol-16` available), `ubuntu-24.04` has GnuCOBOL 3.1, and the `ubuntu:26.10` container has gcobol 16.2. `self-test.yml` runs this workflow the ways the repos use it.
