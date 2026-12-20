@@ -19,6 +19,7 @@ jobs:
       gnucobol: true
       rust: stable
       tools: crustsmith cobol2rust@no-such-branch
+      tools-build: crustsmith
       env: |
         HELLO=world
       run: |

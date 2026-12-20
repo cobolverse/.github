@@ -15,7 +15,8 @@ jobs:
       gcobol: "16"            # gcobol-16 ($GCOBOL is set); "distro" for the image's gcobol
       rust: stable            # dtolnay/rust-toolchain; empty keeps the runner's Rust
       python: "3.12"          # actions/setup-python; empty uses python3
-      tools: crustsmith cobol2rust   # sibling repos, cloned into ..; crustsmith and ferrobol are built
+      tools: crustsmith cobol2rust   # sibling repos, cloned into ..
+      tools-build: crustsmith        # and built with cargo build --release
       run: |
         cargo test --release
 ```
@@ -29,7 +30,7 @@ jobs:
 | `apt` | extra apt packages |
 | `rust`, `rust-targets`, `rust-components`, `rust-cache` | Rust toolchain, targets, components, Swatinem cache |
 | `python`, `node` | versions for setup-python and setup-node |
-| `tools`, `tools-dir` | sibling cobolverse repos to fetch; `name@branch` falls back to the default branch |
+| `tools`, `tools-dir`, `tools-build` | sibling cobolverse repos to clone (`name@branch` falls back to the default branch), where, and which to `cargo build --release` (ferrobol with `RUSTUP_TOOLCHAIN=stable`) |
 | `env` | `KEY=VALUE` lines exported before `run` |
 | `run` | the bash script (with `-e -o pipefail`) |
 | `artifact-name`, `artifact-path`, `artifact-if` | upload an artifact (`always`, `success`, `failure`) |

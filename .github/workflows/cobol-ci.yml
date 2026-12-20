@@ -65,7 +65,11 @@ on:
         type: string
         default: ""
       tools:
-        description: "Sibling cobolverse repos to fetch (crustsmith and ferrobol are built). See setup-toolchain."
+        description: "Sibling cobolverse repos to clone (default branch, depth 1). name@branch tries that branch first and falls back to the default branch."
+        type: string
+        default: ""
+      tools-build:
+        description: "Which of `tools` to build with cargo build --release (ferrobol with RUSTUP_TOOLCHAIN=stable)."
         type: string
         default: ""
       tools-dir:
@@ -196,6 +200,7 @@ jobs:
         id: tools
         env:
           WANT_TOOLS: ${{ inputs.tools }}
+          BUILD_TOOLS: ${{ inputs.tools-build }}
           TOOLS_DIR: ${{ inputs.tools-dir }}
         run: |
           set -euo pipefail
@@ -212,10 +217,12 @@ jobs:
             else
               git clone -q --depth 1 "$url" "$dir/$name"
             fi
-            case "$name" in
-              crustsmith) cargo build -q --release --manifest-path "$dir/$name/Cargo.toml" ;;
-              # ferrobol's rust-toolchain.toml pins a Windows toolchain; build with stable here
-              ferrobol) (cd "$dir/$name" && RUSTUP_TOOLCHAIN=stable cargo build -q --release) ;;
+            case " $BUILD_TOOLS " in
+              *" $name "*)
+                # ferrobol's rust-toolchain.toml pins a Windows toolchain; build it with stable
+                if [ "$name" = ferrobol ]; then export RUSTUP_TOOLCHAIN=stable; fi
+                (cd "$dir/$name" && cargo build -q --release)
+                unset RUSTUP_TOOLCHAIN ;;
             esac
             echo "| $name | \`$(git -C "$dir/$name" rev-parse --short HEAD)\` $(git -C "$dir/$name" rev-parse --abbrev-ref HEAD) |" >> "$RUNNER_TEMP/cobolverse-tools.md"
           done
