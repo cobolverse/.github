@@ -46,6 +46,10 @@
 | 23 | **[couple-relay](https://github.com/cobolverse/couple-relay)** | An MCP server written in COBOL and built with gcobol, so two AI assistants can leave each other notes. | [Site](https://cobolverse.github.io/couple-relay/) |
 | 24 | **[cobweb](https://github.com/cobolverse/cobweb)** | A COBOL playground in a 1960s machine room. | [Site](https://cobolverse.github.io/cobweb/) |
 | 25 | **[gcobol-docker](https://github.com/cobolverse/gcobol-docker)** | GCC with its COBOL front end, gcobol, in a container. |  |
+| 26 | **[cobotel](https://github.com/cobolverse/cobotel)** | Native OpenTelemetry SDK for COBOL programs. In design review. |  |
+| 27 | **[cobinstrument](https://github.com/cobolverse/cobinstrument)** | Syntax-aware automatic instrumentation for COBOL source. In design review. |  |
+| 28 | **[cobcollect](https://github.com/cobolverse/cobcollect)** | COBOL collector for OTLP telemetry. In design review. |  |
+| 29 | **[cobserve](https://github.com/cobolverse/cobserve)** | PostgreSQL-backed observability platform for COBOL applications. In design review. |  |
 | A | **[Awesome-COBOL](https://github.com/iladin/Awesome-COBOL)** | The curated list of everyone else's COBOL compilers, tools and resources. | [Search it](https://iladin.github.io/Awesome-COBOL/) |
 
 ## How it fits together
@@ -87,6 +91,21 @@ flowchart TB
     bench["cobol-bench"]
     wild["cobol-in-the-wild"]
   end
+
+  subgraph observe ["Observability · proposed"]
+    cobinstrument
+    cobotel
+    cobcollect
+    cobserve
+    pg[("PostgreSQL")]
+    cobinstrument -. "generates SDK calls" .-> cobotel
+    cobotel -. "OTLP" .-> cobcollect
+    cobcollect -. "filtered traces" .-> cobserve
+    cobserve -. "stores and queries" .-> pg
+  end
+  cobfront -. "syntax tree" .-> cobinstrument
+  bench -. "OTLP" .-> cobcollect
+  cobotel -. "direct export" .-> otlp["Other OTLP backends"]
 
   cobfront --> ferrobol
   cobfront --> cobol2rust
