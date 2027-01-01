@@ -37,3 +37,6 @@ jobs:
 | `name`, `continue-on-error`, `timeout-minutes` | job settings |
 
 The GnuCOBOL and gcobol versions come from the image. As of December 2026, `ubuntu-latest` is Ubuntu 26.04 (GnuCOBOL 3.2, distro gcobol 15.2, `gcobol-16` available), `ubuntu-24.04` has GnuCOBOL 3.1, and the `ubuntu:26.10` container has gcobol 16.2. `self-test.yml` runs this workflow the ways the repos use it.
+## Catalog maintenance
+
+Edit data/projects.dat in cobolverse/cobolverse.github.io. The site compiles the catalog with GnuCOBOL. After deployment, the scheduled catalog workflow reads the public catalog.json and refreshes only the table in profile/README.md. Run the workflow manually to refresh sooner. For a local preview run python3 tools/catalog.py ../cobolverse.github.io/dist/catalog.json after building the site. The workflow needs permission to push the generated change to the default branch.

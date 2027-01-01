@@ -1,0 +1,23 @@
+name: Sync project catalog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 1 * * *"
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/test_catalog.py
+          curl -fsS --retry 3 https://cobolverse.github.io/catalog.json -o "$RUNNER_TEMP/catalog.json"
+          python3 tools/catalog.py "$RUNNER_TEMP/catalog.json"
+          if ! git diff --quiet -- profile/README.md; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add profile/README.md
+            git commit -m "Refresh project catalog from the COBOL site"
+            git push
+          fi
